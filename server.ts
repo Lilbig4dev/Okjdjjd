@@ -22,6 +22,11 @@ async function startServer(): Promise<void> {
     res.json({ ok: true });
   });
 
+  const publicDir = path.resolve(__dirname, 'public');
+  if (fs.existsSync(publicDir)) {
+    app.use(express.static(publicDir));
+  }
+
   if (!IS_PROD) {
     const vite = await createViteServer({
       server: { middlewareMode: true },

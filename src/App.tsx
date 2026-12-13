@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { BasketballSite } from './BasketballSite';
 import {
   drawEffectOverlay,
   EFFECT_DURATIONS,
@@ -11,6 +12,9 @@ import {
   SoundEffectKind,
   TAG_THEMES,
 } from './ownerEffects';
+
+const BASKETBALL_FAVICON = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ea580c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><path d='m4.93 4.93 4.24 4.24'/><path d='m14.83 9.17 4.24-4.24'/><path d='m14.83 14.83 4.24 4.24'/><path d='m9.17 14.83-4.24 4.24'/><circle cx='12' cy='12' r='4'/></svg>";
+const OMEGLE_FAVICON = '/images/omegle-icon.png';
 
 declare global {
   interface Window {
@@ -109,6 +113,36 @@ export default function App() {
   const preloadedRef = useRef(false);
   const pendingOwnerLoginRef = useRef('');
 
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      if (p.get('unlock') === '5750' || p.get('mode') === 'omegle') return true;
+      return sessionStorage.getItem('cv_unlocked_5750') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const faviconEl = document.getElementById('app-favicon') as HTMLLinkElement | null;
+    if (isUnlocked) {
+      document.title = 'Omegle: Talk to strangers!';
+      if (faviconEl) faviconEl.href = OMEGLE_FAVICON;
+    } else {
+      document.title = 'CourtVision Hoops — Basketball Training & Playbook Hub';
+      if (faviconEl) faviconEl.href = BASKETBALL_FAVICON;
+    }
+  }, [isUnlocked]);
+
+  const handleUnlock = () => {
+    try {
+      sessionStorage.setItem('cv_unlocked_5750', 'true');
+    } catch {
+      // ignore
+    }
+    setIsUnlocked(true);
+  };
+
   const [started, setStarted] = useState(false);
   const [connected, setConnected] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -134,6 +168,7 @@ export default function App() {
   const [myFortnite, setMyFortnite] = useState(false);
   const [myFunny, setMyFunny] = useState(false);
   const [myLagging, setMyLagging] = useState(false);
+  const [mySong, setMySong] = useState(false);
 
   // Their Screen (Stranger View) local toggles
   const [theirCamOff, setTheirCamOff] = useState(false);
@@ -205,6 +240,7 @@ export default function App() {
   const myFortniteRef = useRef(myFortnite);
   const myFunnyRef = useRef(myFunny);
   const myLaggingRef = useRef(myLagging);
+  const mySongRef = useRef(mySong);
 
   startedRef.current = started;
   connectedRef.current = connected;
@@ -224,6 +260,7 @@ export default function App() {
   myFortniteRef.current = myFortnite;
   myFunnyRef.current = myFunny;
   myLaggingRef.current = myLagging;
+  mySongRef.current = mySong;
 
   const theirScareImgsRef = useRef<HTMLImageElement[]>([]);
   const theirMatrixDropsRef = useRef<number[]>(
@@ -516,6 +553,8 @@ export default function App() {
     pipe.effects.fortniteActive = myFortniteRef.current;
     pipe.effects.funnyActive = myFunnyRef.current;
     pipe.effects.laggingActive = myLaggingRef.current;
+    pipe.effects.songActive = mySongRef.current;
+    pipe.setOnSongEnded(() => setMySong(false));
   };
 
   const ensureLocalPipeline = (): OwnerMediaPipeline => {
@@ -638,6 +677,14 @@ export default function App() {
     }
     const pipe = ensureLocalPipeline();
     pipe.setLagging(next);
+  };
+
+  const toggleMySong = () => {
+    const next = !mySong;
+    setMySong(next);
+    const pipe = ensureLocalPipeline();
+    pipe.setOnSongEnded(() => setMySong(false));
+    pipe.setWifiskeletonSong(next, true);
   };
 
   const toggleTheirRickroll = () => {
@@ -1177,6 +1224,9 @@ export default function App() {
     } else if (myLaggingRef.current) {
       pipe.setLagging(true);
     }
+    if (mySongRef.current) {
+      pipe.setWifiskeletonSong(true, false);
+    }
     pipelineRef.current = pipe;
     localStreamRef.current = outgoing;
     if (localVideoRef.current) {
@@ -1252,6 +1302,7 @@ export default function App() {
     setStrangerFlipped(false);
     setTheirRickroll(false);
     setMyRickroll(false);
+    setMySong(false);
     resetIncomingPeerState();
     if (dcRef.current) {
       dcRef.current.close();
@@ -1289,6 +1340,18 @@ export default function App() {
     resetLogTo('status', 'Click the Start button to begin chatting.');
   };
 
+  const handleLockToBasketball = () => {
+    if (startedRef.current) {
+      doStop();
+    }
+    try {
+      sessionStorage.removeItem('cv_unlocked_5750');
+    } catch {
+      // ignore
+    }
+    setIsUnlocked(false);
+  };
+
   const ownerSignOut = () => {
     wsSend({ type: 'owner_logout' });
     storeSet(OWNER_KEY, null);
@@ -1307,11 +1370,13 @@ export default function App() {
     setMyFortnite(false);
     setMyFunny(false);
     setMyLagging(false);
+    setMySong(false);
     if (pipelineRef.current) {
       pipelineRef.current.setRickroll(false);
       pipelineRef.current.setFortnite(false);
       pipelineRef.current.setFunny(false);
       pipelineRef.current.setLagging(false);
+      pipelineRef.current.setWifiskeletonSong(false);
     }
     appendLog('status', undefined, 'Owner tools signed out.');
   };
@@ -1352,6 +1417,12 @@ export default function App() {
       setInputText('');
       toggleMyLagging();
       appendLog('status', undefined, myLagging ? 'Stopped Lagging Video!' : 'Playing Lagging Video!');
+      return;
+    }
+    if (/^\/(wifiskeleton|song)$/i.test(text)) {
+      setInputText('');
+      toggleMySong();
+      appendLog('status', undefined, mySong ? 'Stopped Wifiskeleton song!' : 'Playing Wifiskeleton song!');
       return;
     }
     if (/^\/alien$/i.test(text)) {
@@ -1409,6 +1480,9 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && startedRef.current) {
         doStop();
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'B' || e.key === 'b')) {
+        handleLockToBasketball();
       }
     };
     document.addEventListener('keydown', onKeyDown);
@@ -1476,6 +1550,10 @@ export default function App() {
     dcSend({ type: 'their_toggle', key, value: next });
     wsSend({ type: 'their_toggle', key, value: next });
   };
+
+  if (!isUnlocked) {
+    return <BasketballSite onUnlock={handleUnlock} />;
+  }
 
   return (
     <div id="omegle-app">
@@ -1730,6 +1808,13 @@ export default function App() {
                   onClick={toggleMyLagging}
                 >
                   lagging video: {myLagging ? 'on' : 'off'}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={mySong}
+                  onClick={toggleMySong}
+                >
+                  wifiskeleton 🎵: {mySong ? 'on' : 'off'}
                 </button>
                 <button type="button" onClick={() => triggerMyStreamEffect('ghost')}>
                   jumpscare

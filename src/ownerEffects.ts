@@ -10,6 +10,9 @@ export const FUNNY_VIDEO_URL =
 export const LAGGING_VIDEO_URL =
   '/assets/aistudio/lagging_e3b14d07.mp4';
 
+export const WIFISKELETON_SONG_URL =
+  '/assets/aistudio/Wifiskeleton_ba5c13f4.mp3';
+
 export interface TagThemeOption {
   name: string;
   color: string;
@@ -63,6 +66,7 @@ export interface ActiveVideoEffects {
   fortniteActive: boolean;
   funnyActive: boolean;
   laggingActive: boolean;
+  songActive: boolean;
   overlayKind: SoundEffectKind | null;
   overlayStart: number;
   overlayUntil: number;
@@ -352,6 +356,10 @@ export class OwnerMediaPipeline {
   private laggingVideo: HTMLVideoElement;
   private laggingSource: MediaElementAudioSourceNode | null = null;
   private laggingGain: GainNode | null = null;
+  private songAudio: HTMLAudioElement;
+  private songSource: MediaElementAudioSourceNode | null = null;
+  private songGain: GainNode | null = null;
+  private onSongEndedCallback: (() => void) | null = null;
   private rawStream: MediaStream | null = null;
   private outputVideoStream: MediaStream | null = null;
   private audioCtx: AudioContext | null = null;
@@ -381,6 +389,7 @@ export class OwnerMediaPipeline {
     fortniteActive: false,
     funnyActive: false,
     laggingActive: false,
+    songActive: false,
     overlayKind: null,
     overlayStart: 0,
     overlayUntil: 0,
@@ -434,6 +443,21 @@ export class OwnerMediaPipeline {
     this.laggingVideo.playsInline = true;
     this.laggingVideo.preload = 'auto';
     this.laggingVideo.muted = false;
+
+    this.songAudio = document.createElement('audio');
+    this.songAudio.src = WIFISKELETON_SONG_URL;
+    this.songAudio.loop = false;
+    this.songAudio.preload = 'auto';
+    this.songAudio.muted = false;
+    this.songAudio.addEventListener('ended', () => {
+      this.effects.songActive = false;
+      if (this.songGain && this.audioCtx) {
+        this.songGain.gain.setTargetAtTime(0, this.audioCtx.currentTime, 0.02);
+      }
+      if (this.onSongEndedCallback) {
+        this.onSongEndedCallback();
+      }
+    });
 
     for (let i = 1; i <= 2; i++) {
       const img = new Image();
@@ -523,6 +547,20 @@ export class OwnerMediaPipeline {
         this.laggingGain.connect(this.audioCtx.destination);
         if (this.destNode) {
           this.laggingGain.connect(this.destNode);
+        }
+      } catch {
+        // ignore if already attached
+      }
+    }
+    if (this.audioCtx && !this.songSource) {
+      try {
+        this.songSource = this.audioCtx.createMediaElementSource(this.songAudio);
+        this.songGain = this.audioCtx.createGain();
+        this.songGain.gain.value = this.effects.songActive ? 0.95 : 0;
+        this.songSource.connect(this.songGain);
+        this.songGain.connect(this.audioCtx.destination);
+        if (this.destNode) {
+          this.songGain.connect(this.destNode);
         }
       } catch {
         // ignore if already attached
@@ -643,6 +681,36 @@ export class OwnerMediaPipeline {
         this.laggingGain.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
       }
       this.laggingVideo.pause();
+    }
+  }
+
+  public setOnSongEnded(cb: (() => void) | null): void {
+    this.onSongEndedCallback = cb;
+  }
+
+  public setWifiskeletonSong(active: boolean, restart = true): void {
+    this.effects.songActive = active;
+    const ctx = this.ensureAudioGraph();
+    if (active) {
+      if (ctx && ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      if (this.songGain && ctx) {
+        this.songGain.gain.cancelScheduledValues(ctx.currentTime);
+        this.songGain.gain.setValueAtTime(0.95, ctx.currentTime);
+      }
+      this.songAudio.volume = 1;
+      if (restart) {
+        this.songAudio.currentTime = 0;
+      }
+      this.songAudio.play().catch(() => {});
+    } else {
+      if (this.songGain && ctx) {
+        this.songGain.gain.cancelScheduledValues(ctx.currentTime);
+        this.songGain.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
+      }
+      this.songAudio.pause();
+      this.songAudio.currentTime = 0;
     }
   }
 
@@ -796,6 +864,9 @@ export class OwnerMediaPipeline {
     this.funnyVideo.src = '';
     this.laggingVideo.pause();
     this.laggingVideo.src = '';
+    this.songAudio.pause();
+    this.songAudio.src = '';
+    this.onSongEndedCallback = null;
     if (this.keepAliveOsc) {
       try {
         this.keepAliveOsc.stop();
