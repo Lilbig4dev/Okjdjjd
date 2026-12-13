@@ -2,7 +2,7 @@ export const RICKROLL_VIDEO_URL =
   '/assets/aistudio/ytmp4-Rick-Astley-Never-Gonna-Give-You-Up-Official-Video-4K-Remaster-360p_3a14e2c6.mp4';
 
 export const FORTNITE_VIDEO_URL =
-  '/assets/aistudio/fort__online-video-cutter.com__ea46a05d.mp4';
+  'https://pub-cc1b9440fb25407eaf21d28c3b47ca1c.r2.dev/fort__online-video-cutter.com__ea46a05d%202.mp4';
 
 export const FUNNY_VIDEO_URL =
   '/assets/aistudio/funnyvideos__online-video-cutter.com__2cf12eda.mp4';
